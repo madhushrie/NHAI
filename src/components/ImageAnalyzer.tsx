@@ -1,0 +1,206 @@
+import { useState, useCallback, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Upload, Loader2, ImageIcon, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { AnalysisResults, type AnalysisData } from "./AnalysisResults";
+
+export function ImageAnalyzer() {
+  const [image, setImage] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string>("");
+  const [analyzing, setAnalyzing] = useState(false);
+  const [results, setResults] = useState<AnalysisData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const handleFile = useCallback((file: File) => {
+    if (!file.type.startsWith("image/")) return;
+    setError(null);
+    setResults(null);
+    setFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = (e) => setImage(e.target?.result as string);
+    reader.readAsDataURL(file);
+  }, []);
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  }, [handleFile]);
+
+  const analyze = async () => {
+    if (!image) return;
+    setAnalyzing(true);
+    setError(null);
+    setResults(null);
+
+    try {
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+      const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+
+      const resp = await fetch(`${supabaseUrl}/functions/v1/analyze-road`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${supabaseKey}`,
+        },
+        body: JSON.stringify({ imageBase64: image }),
+      });
+
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        throw new Error(data.error || `Analysis failed (${resp.status})`);
+      }
+
+      const data = await resp.json();
+      setResults(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Analysis failed");
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const reset = () => {
+    setImage(null);
+    setFileName("");
+    setResults(null);
+    setError(null);
+  };
+
+  return (
+    <section className="max-w-5xl mx-auto px-6 py-16">
+      <div className="text-center mb-10">
+        <h2 className="text-3xl md:text-4xl font-bold mb-3">
+          <span className="text-foreground">Upload & </span>
+          <span className="text-neon text-glow-neon">Analyze</span>
+        </h2>
+        <p className="text-muted-foreground">
+          Drop a road image below — our AI will assess retroreflectivity in seconds.
+        </p>
+      </div>
+
+      <AnimatePresence mode="wait">
+        {!image ? (
+          <motion.div
+            key="upload"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={handleDrop}
+            onClick={() => fileRef.current?.click()}
+            className="relative border-2 border-dashed border-neon/30 rounded-2xl p-16 text-center cursor-pointer hover:border-neon/60 hover:bg-neon/5 transition-all group"
+          >
+            <div className="flex flex-col items-center gap-4">
+              <div className="w-16 h-16 rounded-full bg-neon/10 flex items-center justify-center group-hover:glow-neon transition-shadow">
+                <Upload className="w-7 h-7 text-neon" />
+              </div>
+              <div>
+                <p className="text-lg font-medium text-foreground">
+                  Drop your road image here
+                </p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  or click to browse · JPG, PNG, WebP
+                </p>
+              </div>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
+            />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="preview"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+          >
+            <div className="relative rounded-2xl overflow-hidden border border-border glow-card">
+              {/* Image preview */}
+              <div className="relative aspect-video bg-surface">
+                <img
+                  src={image}
+                  alt="Road image to analyze"
+                  className="w-full h-full object-contain"
+                />
+                {analyzing && (
+                  <div className="absolute inset-0 bg-background/70 flex items-center justify-center backdrop-blur-sm">
+                    <div className="flex flex-col items-center gap-4">
+                      <div className="relative">
+                        <Loader2 className="w-12 h-12 text-neon animate-spin" />
+                        <div className="absolute inset-0 w-12 h-12 rounded-full glow-neon" />
+                      </div>
+                      <div className="text-center">
+                        <p className="text-neon font-mono font-bold">ANALYZING</p>
+                        <p className="text-sm text-muted-foreground">Scanning retroreflective elements...</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {!analyzing && (
+                  <button
+                    onClick={reset}
+                    className="absolute top-3 right-3 w-8 h-8 rounded-full bg-background/80 flex items-center justify-center hover:bg-destructive/80 transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              {/* Actions bar */}
+              <div className="flex items-center justify-between p-4 bg-surface border-t border-border">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <ImageIcon className="w-4 h-4" />
+                  <span className="font-mono truncate max-w-[200px]">{fileName}</span>
+                </div>
+                <Button
+                  variant="neon"
+                  onClick={analyze}
+                  disabled={analyzing}
+                  className="gap-2"
+                >
+                  {analyzing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Analyzing...
+                    </>
+                  ) : results ? (
+                    "Re-analyze"
+                  ) : (
+                    "Analyze Image"
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            {error && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="mt-4 p-4 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-sm"
+              >
+                {error}
+              </motion.div>
+            )}
+
+            {results && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+                className="mt-8"
+              >
+                <AnalysisResults data={results} />
+              </motion.div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+}
