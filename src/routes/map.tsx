@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { MapPin } from "lucide-react";
-import { MapContainer, TileLayer, CircleMarker, Popup, Polyline, useMap } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
+import type { Zone } from "@/components/HighwayMap";
+
+const HighwayMap = lazy(() => import("@/components/HighwayMap"));
 
 export const Route = createFileRoute("/map")({
   component: MapPage,
+  ssr: false,
   head: () => ({
     meta: [
       { title: "Highway Map — RetroReflectAI" },
@@ -14,16 +16,6 @@ export const Route = createFileRoute("/map")({
     ],
   }),
 });
-
-type Zone = {
-  id: string;
-  name: string;
-  state: string;
-  lat: number;
-  lng: number;
-  score: number;
-  issues: string[];
-};
 
 const zones: Zone[] = [
   { id: "DEL", name: "NH-48 Delhi Hub", state: "Delhi", lat: 28.6139, lng: 77.2090, score: 82, issues: ["Minor lane fade near KM 12"] },
@@ -40,8 +32,7 @@ const zones: Zone[] = [
   { id: "PUN", name: "NH-48 Pune", state: "Maharashtra", lat: 18.5204, lng: 73.8567, score: 79, issues: [] },
 ];
 
-// Highway corridor approximations (Golden Quadrilateral-ish)
-const corridors: Array<{ from: string; to: string }> = [
+const corridors = [
   { from: "DEL", to: "JAI" },
   { from: "JAI", to: "AHM" },
   { from: "AHM", to: "MUM" },
@@ -63,17 +54,8 @@ function scoreColor(score: number) {
   return "#ff4466";
 }
 
-function FlyTo({ zone }: { zone: Zone }) {
-  const map = useMap();
-  useEffect(() => {
-    map.flyTo([zone.lat, zone.lng], 6, { duration: 1.2 });
-  }, [zone, map]);
-  return null;
-}
-
 function MapPage() {
   const [selected, setSelected] = useState<Zone>(zones[0]);
-  const byId = (id: string) => zones.find((z) => z.id === id)!;
 
   return (
     <main className="max-w-7xl mx-auto px-6 py-12">
@@ -89,58 +71,9 @@ function MapPage() {
 
       <div className="grid lg:grid-cols-[1fr_360px] gap-6">
         <div className="relative aspect-[4/5] md:aspect-[5/4] rounded-2xl border border-border bg-surface overflow-hidden glow-card">
-          <MapContainer
-            center={[22.5, 80]}
-            zoom={4}
-            scrollWheelZoom
-            className="w-full h-full"
-            style={{ background: "#0a0f1a" }}
-          >
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-              url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            />
-
-            {corridors.map((c, i) => {
-              const a = byId(c.from);
-              const b = byId(c.to);
-              return (
-                <Polyline
-                  key={i}
-                  positions={[[a.lat, a.lng], [b.lat, b.lng]]}
-                  pathOptions={{ color: "#22ee88", weight: 1.5, opacity: 0.35, dashArray: "4 6" }}
-                />
-              );
-            })}
-
-            {zones.map((z) => {
-              const color = scoreColor(z.score);
-              const active = selected.id === z.id;
-              return (
-                <CircleMarker
-                  key={z.id}
-                  center={[z.lat, z.lng]}
-                  radius={active ? 11 : 7}
-                  pathOptions={{
-                    color: active ? "#ffffff" : color,
-                    fillColor: color,
-                    fillOpacity: 0.85,
-                    weight: active ? 2 : 1.5,
-                  }}
-                  eventHandlers={{ click: () => setSelected(z) }}
-                >
-                  <Popup>
-                    <div className="text-xs">
-                      <div className="font-bold">{z.name}</div>
-                      <div>Score: {z.score}/100</div>
-                    </div>
-                  </Popup>
-                </CircleMarker>
-              );
-            })}
-
-            <FlyTo zone={selected} />
-          </MapContainer>
+          <Suspense fallback={<div className="w-full h-full flex items-center justify-center text-muted-foreground text-sm">Loading map…</div>}>
+            <HighwayMap zones={zones} corridors={corridors} selected={selected} onSelect={setSelected} />
+          </Suspense>
 
           <div className="absolute bottom-4 left-4 z-[400] flex flex-col gap-1.5 text-[10px] font-mono bg-background/80 backdrop-blur px-3 py-2 rounded-md border border-border">
             {[
