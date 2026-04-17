@@ -1,6 +1,7 @@
-import { useEffect } from "react";
-import { MapContainer, TileLayer, CircleMarker, Popup, Polyline, useMap } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
+import { useEffect, useRef, useState } from "react";
+import Map, { Source, Layer, Marker, Popup, NavigationControl, type MapRef } from "react-map-gl/maplibre";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 
 export type Zone = {
   id: string;
@@ -19,13 +20,40 @@ function scoreColor(score: number) {
   return "#ff4466";
 }
 
-function FlyTo({ zone }: { zone: Zone }) {
-  const map = useMap();
-  useEffect(() => {
-    map.flyTo([zone.lat, zone.lng], 6, { duration: 1.2 });
-  }, [zone, map]);
-  return null;
-}
+// Free, key-less raster style (CARTO dark) wrapped as a MapLibre style.
+// We add terrain via the public AWS terrain DEM tiles (key-less).
+const mapStyle: maplibregl.StyleSpecification = {
+  version: 8,
+  sources: {
+    "carto-dark": {
+      type: "raster",
+      tiles: [
+        "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+        "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+        "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+      ],
+      tileSize: 256,
+      attribution: "© OpenStreetMap © CARTO",
+    },
+    terrain: {
+      type: "raster-dem",
+      tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+      tileSize: 256,
+      maxzoom: 15,
+      encoding: "terrarium",
+    },
+  },
+  layers: [{ id: "carto-dark", type: "raster", source: "carto-dark" }],
+  terrain: { source: "terrain", exaggeration: 1.4 },
+  sky: {
+    "sky-color": "#0a0f1a",
+    "sky-horizon-blend": 0.6,
+    "horizon-color": "#1a2540",
+    "horizon-fog-blend": 0.5,
+    "fog-color": "#0a0f1a",
+    "fog-ground-blend": 0.2,
+  } as unknown as maplibregl.StyleSpecification["sky"],
+};
 
 export default function HighwayMap({
   zones,
@@ -38,61 +66,192 @@ export default function HighwayMap({
   selected: Zone;
   onSelect: (z: Zone) => void;
 }) {
-  const byId = (id: string) => zones.find((z) => z.id === id)!;
+  const mapRef = useRef<MapRef>(null);
+  const [popupZone, setPopupZone] = useState<Zone | null>(null);
+  const [highways, setHighways] = useState<GeoJSON.FeatureCollection | null>(null);
+
+  // Fly to selected
+  useEffect(() => {
+    mapRef.current?.flyTo({
+      center: [selected.lng, selected.lat],
+      zoom: 6.5,
+      pitch: 60,
+      bearing: -20,
+      duration: 1800,
+    });
+  }, [selected]);
+
+  // Fetch real National Highway geometry from Overpass API (key-less)
+  useEffect(() => {
+    let cancelled = false;
+    const query = `[out:json][timeout:60];
+area["ISO3166-1"="IN"][admin_level=2]->.in;
+way["highway"~"^(trunk|motorway)$"]["ref"~"^NH"](area.in);
+out geom;`;
+    fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      body: query,
+      headers: { "Content-Type": "text/plain" },
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled || !data?.elements) return;
+        const features: GeoJSON.Feature[] = data.elements
+          .filter((el: any) => el.type === "way" && Array.isArray(el.geometry))
+          .map((el: any) => ({
+            type: "Feature" as const,
+            properties: { ref: el.tags?.ref ?? "NH", name: el.tags?.name ?? "" },
+            geometry: {
+              type: "LineString" as const,
+              coordinates: el.geometry.map((p: any) => [p.lon, p.lat]),
+            },
+          }));
+        setHighways({ type: "FeatureCollection", features });
+      })
+      .catch(() => {
+        // Silently ignore — corridors fallback still renders
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Fallback corridor lines (so map is never empty if Overpass is slow)
+  const corridorGeo: GeoJSON.FeatureCollection = {
+    type: "FeatureCollection",
+    features: corridors
+      .map((c) => {
+        const a = zones.find((z) => z.id === c.from);
+        const b = zones.find((z) => z.id === c.to);
+        if (!a || !b) return null;
+        return {
+          type: "Feature" as const,
+          properties: {},
+          geometry: {
+            type: "LineString" as const,
+            coordinates: [
+              [a.lng, a.lat],
+              [b.lng, b.lat],
+            ],
+          },
+        };
+      })
+      .filter(Boolean) as GeoJSON.Feature[],
+  };
 
   return (
-    <MapContainer
-      center={[22.5, 80]}
-      zoom={4}
-      scrollWheelZoom
-      className="w-full h-full"
-      style={{ background: "#0a0f1a" }}
+    <Map
+      ref={mapRef}
+      mapLib={maplibregl as never}
+      initialViewState={{ longitude: 80, latitude: 22.5, zoom: 4.2, pitch: 55, bearing: -15 }}
+      mapStyle={mapStyle}
+      maxPitch={80}
+      attributionControl={false}
+      style={{ width: "100%", height: "100%" }}
     >
-      <TileLayer
-        attribution='&copy; OpenStreetMap &copy; CARTO'
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-      />
+      <NavigationControl position="top-right" visualizePitch />
 
-      {corridors.map((c, i) => {
-        const a = byId(c.from);
-        const b = byId(c.to);
-        if (!a || !b) return null;
-        return (
-          <Polyline
-            key={i}
-            positions={[[a.lat, a.lng], [b.lat, b.lng]]}
-            pathOptions={{ color: "#22ee88", weight: 1.5, opacity: 0.35, dashArray: "4 6" }}
+      {/* Fallback dashed corridors */}
+      <Source id="corridors" type="geojson" data={corridorGeo}>
+        <Layer
+          id="corridors-line"
+          type="line"
+          paint={{
+            "line-color": "#22ee88",
+            "line-width": 1.2,
+            "line-opacity": 0.35,
+            "line-dasharray": [2, 3],
+          }}
+        />
+      </Source>
+
+      {/* Real National Highways from Overpass */}
+      {highways && (
+        <Source id="nh" type="geojson" data={highways}>
+          <Layer
+            id="nh-glow"
+            type="line"
+            paint={{
+              "line-color": "#22d4ff",
+              "line-width": 4,
+              "line-opacity": 0.25,
+              "line-blur": 4,
+            }}
           />
-        );
-      })}
+          <Layer
+            id="nh-line"
+            type="line"
+            paint={{
+              "line-color": "#22ee88",
+              "line-width": 1.4,
+              "line-opacity": 0.9,
+            }}
+          />
+          <Layer
+            id="nh-labels"
+            type="symbol"
+            minzoom={6}
+            layout={{
+              "symbol-placement": "line",
+              "text-field": ["get", "ref"],
+              "text-size": 10,
+              "text-font": ["Noto Sans Regular"],
+            }}
+            paint={{
+              "text-color": "#22ee88",
+              "text-halo-color": "#0a0f1a",
+              "text-halo-width": 1.2,
+            }}
+          />
+        </Source>
+      )}
 
       {zones.map((z) => {
         const color = scoreColor(z.score);
         const active = selected.id === z.id;
         return (
-          <CircleMarker
+          <Marker
             key={z.id}
-            center={[z.lat, z.lng]}
-            radius={active ? 11 : 7}
-            pathOptions={{
-              color: active ? "#ffffff" : color,
-              fillColor: color,
-              fillOpacity: 0.85,
-              weight: active ? 2 : 1.5,
+            longitude={z.lng}
+            latitude={z.lat}
+            anchor="center"
+            onClick={(e) => {
+              e.originalEvent.stopPropagation();
+              onSelect(z);
+              setPopupZone(z);
             }}
-            eventHandlers={{ click: () => onSelect(z) }}
           >
-            <Popup>
-              <div className="text-xs">
-                <div className="font-bold">{z.name}</div>
-                <div>Score: {z.score}/100</div>
-              </div>
-            </Popup>
-          </CircleMarker>
+            <div
+              style={{
+                width: active ? 22 : 14,
+                height: active ? 22 : 14,
+                borderRadius: "50%",
+                background: color,
+                border: `2px solid ${active ? "#fff" : color}`,
+                boxShadow: `0 0 ${active ? 24 : 12}px ${color}`,
+                cursor: "pointer",
+                transition: "all 0.2s",
+              }}
+            />
+          </Marker>
         );
       })}
 
-      <FlyTo zone={selected} />
-    </MapContainer>
+      {popupZone && (
+        <Popup
+          longitude={popupZone.lng}
+          latitude={popupZone.lat}
+          anchor="bottom"
+          onClose={() => setPopupZone(null)}
+          closeButton={false}
+          offset={16}
+        >
+          <div className="text-xs text-black">
+            <div className="font-bold">{popupZone.name}</div>
+            <div>Score: {popupZone.score}/100</div>
+          </div>
+        </Popup>
+      )}
+    </Map>
   );
 }
