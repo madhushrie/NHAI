@@ -145,7 +145,7 @@ out geom;`;
       mapLib={maplibregl as never}
       initialViewState={{ longitude: 80, latitude: 22.5, zoom: 4.2, pitch: 55, bearing: -15 }}
       mapStyle={mapStyle}
-      maxPitch: 80 as never
+      maxPitch={80}
       attributionControl={false}
       style={{ width: "100%", height: "100%" }}
     >
