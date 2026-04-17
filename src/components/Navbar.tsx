@@ -1,12 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { Activity, Map, Images, Info, Scan, Menu, X } from "lucide-react";
+import { Activity, Map, Info, Scan, Menu, X } from "lucide-react";
 import { useState } from "react";
 
 const links = [
   { to: "/", label: "Analyzer", icon: Scan },
   { to: "/dashboard", label: "Dashboard", icon: Activity },
   { to: "/map", label: "Highway Map", icon: Map },
-  { to: "/gallery", label: "Gallery", icon: Images },
   { to: "/about", label: "About", icon: Info },
 ] as const;
 

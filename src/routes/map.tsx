@@ -1,14 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MapPin } from "lucide-react";
+import { MapContainer, TileLayer, CircleMarker, Popup, Polyline, useMap } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 
 export const Route = createFileRoute("/map")({
   component: MapPage,
   head: () => ({
     meta: [
       { title: "Highway Map — RetroReflectAI" },
-      { name: "description", content: "Interactive map of monitored highway zones across India." },
+      { name: "description", content: "Real interactive map of monitored highway zones across India." },
     ],
   }),
 });
@@ -17,32 +19,61 @@ type Zone = {
   id: string;
   name: string;
   state: string;
-  x: number;
-  y: number;
+  lat: number;
+  lng: number;
   score: number;
   issues: string[];
 };
 
 const zones: Zone[] = [
-  { id: "DEL", name: "NH-48 Delhi Hub", state: "Delhi", x: 38, y: 28, score: 82, issues: ["Minor lane fade near KM 12"] },
-  { id: "MUM", name: "NH-48 Mumbai Approach", state: "Maharashtra", x: 24, y: 58, score: 67, issues: ["Sign 78% reflectivity", "Studs damaged KM 41"] },
-  { id: "BLR", name: "NH-44 Bengaluru South", state: "Karnataka", x: 36, y: 76, score: 74, issues: ["Edge marking faded"] },
-  { id: "CHE", name: "NH-32 Chennai Bypass", state: "Tamil Nadu", x: 46, y: 80, score: 58, issues: ["Multiple worn signs", "Wet-weather visibility low"] },
-  { id: "KOL", name: "NH-19 Kolkata Belt", state: "West Bengal", x: 70, y: 44, score: 41, issues: ["Critical: 3 signs below threshold", "Studs missing"] },
-  { id: "HYD", name: "NH-44 Hyderabad", state: "Telangana", x: 40, y: 64, score: 88, issues: [] },
-  { id: "AHM", name: "NH-48 Ahmedabad", state: "Gujarat", x: 22, y: 44, score: 71, issues: ["Centre-line wear"] },
-  { id: "GUW", name: "NH-27 Guwahati", state: "Assam", x: 82, y: 36, score: 33, issues: ["Critical degradation", "Heavy rain damage"] },
+  { id: "DEL", name: "NH-48 Delhi Hub", state: "Delhi", lat: 28.6139, lng: 77.2090, score: 82, issues: ["Minor lane fade near KM 12"] },
+  { id: "MUM", name: "NH-48 Mumbai Approach", state: "Maharashtra", lat: 19.0760, lng: 72.8777, score: 67, issues: ["Sign 78% reflectivity", "Studs damaged KM 41"] },
+  { id: "BLR", name: "NH-44 Bengaluru South", state: "Karnataka", lat: 12.9716, lng: 77.5946, score: 74, issues: ["Edge marking faded"] },
+  { id: "CHE", name: "NH-32 Chennai Bypass", state: "Tamil Nadu", lat: 13.0827, lng: 80.2707, score: 58, issues: ["Multiple worn signs", "Wet-weather visibility low"] },
+  { id: "KOL", name: "NH-19 Kolkata Belt", state: "West Bengal", lat: 22.5726, lng: 88.3639, score: 41, issues: ["Critical: 3 signs below threshold", "Studs missing"] },
+  { id: "HYD", name: "NH-44 Hyderabad", state: "Telangana", lat: 17.3850, lng: 78.4867, score: 88, issues: [] },
+  { id: "AHM", name: "NH-48 Ahmedabad", state: "Gujarat", lat: 23.0225, lng: 72.5714, score: 71, issues: ["Centre-line wear"] },
+  { id: "GUW", name: "NH-27 Guwahati", state: "Assam", lat: 26.1445, lng: 91.7362, score: 33, issues: ["Critical degradation", "Heavy rain damage"] },
+  { id: "JAI", name: "NH-48 Jaipur", state: "Rajasthan", lat: 26.9124, lng: 75.7873, score: 76, issues: [] },
+  { id: "LKO", name: "NH-27 Lucknow", state: "Uttar Pradesh", lat: 26.8467, lng: 80.9462, score: 62, issues: ["Sign reflectivity dropping"] },
+  { id: "BHO", name: "NH-46 Bhopal", state: "Madhya Pradesh", lat: 23.2599, lng: 77.4126, score: 69, issues: ["Lane stud wear"] },
+  { id: "PUN", name: "NH-48 Pune", state: "Maharashtra", lat: 18.5204, lng: 73.8567, score: 79, issues: [] },
+];
+
+// Highway corridor approximations (Golden Quadrilateral-ish)
+const corridors: Array<{ from: string; to: string }> = [
+  { from: "DEL", to: "JAI" },
+  { from: "JAI", to: "AHM" },
+  { from: "AHM", to: "MUM" },
+  { from: "MUM", to: "PUN" },
+  { from: "PUN", to: "BLR" },
+  { from: "BLR", to: "CHE" },
+  { from: "CHE", to: "HYD" },
+  { from: "HYD", to: "BHO" },
+  { from: "BHO", to: "DEL" },
+  { from: "DEL", to: "LKO" },
+  { from: "LKO", to: "KOL" },
+  { from: "KOL", to: "GUW" },
 ];
 
 function scoreColor(score: number) {
-  if (score >= 75) return "var(--neon)";
-  if (score >= 55) return "var(--cyan-accent)";
-  if (score >= 35) return "oklch(0.7 0.2 60)";
-  return "var(--destructive)";
+  if (score >= 75) return "#22ee88";
+  if (score >= 55) return "#22d4ff";
+  if (score >= 35) return "#ffaa33";
+  return "#ff4466";
+}
+
+function FlyTo({ zone }: { zone: Zone }) {
+  const map = useMap();
+  useEffect(() => {
+    map.flyTo([zone.lat, zone.lng], 6, { duration: 1.2 });
+  }, [zone, map]);
+  return null;
 }
 
 function MapPage() {
   const [selected, setSelected] = useState<Zone>(zones[0]);
+  const byId = (id: string) => zones.find((z) => z.id === id)!;
 
   return (
     <main className="max-w-7xl mx-auto px-6 py-12">
@@ -51,64 +82,74 @@ function MapPage() {
           <span className="text-foreground">National </span>
           <span className="text-cyan text-glow-cyan">Highway Map</span>
         </h1>
-        <p className="text-muted-foreground mt-2">Click any zone to inspect retroreflectivity status.</p>
+        <p className="text-muted-foreground mt-2">
+          Live OpenStreetMap view. Click any zone marker to inspect retroreflectivity status.
+        </p>
       </div>
 
       <div className="grid lg:grid-cols-[1fr_360px] gap-6">
-        {/* Map */}
         <div className="relative aspect-[4/5] md:aspect-[5/4] rounded-2xl border border-border bg-surface overflow-hidden glow-card">
-          <div className="absolute inset-0 bg-grid opacity-30" />
-          <div className="absolute inset-0 bg-scan-line opacity-40 pointer-events-none" />
-
-          {/* Stylized India outline */}
-          <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
-            <path
-              d="M 30 12 L 50 10 L 65 18 L 78 22 L 88 30 L 90 40 L 80 48 L 75 55 L 70 60 L 60 72 L 50 85 L 42 90 L 35 82 L 28 70 L 22 60 L 18 50 L 14 38 L 18 25 L 30 12 Z"
-              fill="oklch(0.16 0.02 260 / 0.6)"
-              stroke="oklch(0.82 0.22 155 / 0.4)"
-              strokeWidth="0.3"
+          <MapContainer
+            center={[22.5, 80]}
+            zoom={4}
+            scrollWheelZoom
+            className="w-full h-full"
+            style={{ background: "#0a0f1a" }}
+          >
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+              url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
             />
-          </svg>
 
-          {/* Pulsing zone markers */}
-          {zones.map((z) => {
-            const active = selected.id === z.id;
-            const color = scoreColor(z.score);
-            return (
-              <button
-                key={z.id}
-                onClick={() => setSelected(z)}
-                style={{ left: `${z.x}%`, top: `${z.y}%` }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 group"
-              >
-                <span
-                  className="absolute inset-0 rounded-full animate-ping"
-                  style={{ background: color, opacity: 0.4, width: 24, height: 24, left: -12, top: -12 }}
+            {corridors.map((c, i) => {
+              const a = byId(c.from);
+              const b = byId(c.to);
+              return (
+                <Polyline
+                  key={i}
+                  positions={[[a.lat, a.lng], [b.lat, b.lng]]}
+                  pathOptions={{ color: "#22ee88", weight: 1.5, opacity: 0.35, dashArray: "4 6" }}
                 />
-                <span
-                  className={`relative block rounded-full border-2 transition-all ${active ? "w-5 h-5" : "w-3.5 h-3.5"}`}
-                  style={{
-                    background: color,
-                    borderColor: active ? "white" : "oklch(0.11 0.02 260)",
-                    boxShadow: active ? `0 0 20px ${color}` : `0 0 8px ${color}`,
+              );
+            })}
+
+            {zones.map((z) => {
+              const color = scoreColor(z.score);
+              const active = selected.id === z.id;
+              return (
+                <CircleMarker
+                  key={z.id}
+                  center={[z.lat, z.lng]}
+                  radius={active ? 11 : 7}
+                  pathOptions={{
+                    color: active ? "#ffffff" : color,
+                    fillColor: color,
+                    fillOpacity: 0.85,
+                    weight: active ? 2 : 1.5,
                   }}
-                />
-                <span className="absolute left-4 top-0 text-[10px] font-mono text-foreground/80 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity">
-                  {z.id}
-                </span>
-              </button>
-            );
-          })}
+                  eventHandlers={{ click: () => setSelected(z) }}
+                >
+                  <Popup>
+                    <div className="text-xs">
+                      <div className="font-bold">{z.name}</div>
+                      <div>Score: {z.score}/100</div>
+                    </div>
+                  </Popup>
+                </CircleMarker>
+              );
+            })}
 
-          {/* Legend */}
-          <div className="absolute bottom-4 left-4 flex flex-col gap-1.5 text-[10px] font-mono">
+            <FlyTo zone={selected} />
+          </MapContainer>
+
+          <div className="absolute bottom-4 left-4 z-[400] flex flex-col gap-1.5 text-[10px] font-mono bg-background/80 backdrop-blur px-3 py-2 rounded-md border border-border">
             {[
-              { c: "var(--neon)", l: "GOOD ≥ 75" },
-              { c: "var(--cyan-accent)", l: "FAIR 55–74" },
-              { c: "oklch(0.7 0.2 60)", l: "POOR 35–54" },
-              { c: "var(--destructive)", l: "CRITICAL < 35" },
+              { c: "#22ee88", l: "GOOD ≥ 75" },
+              { c: "#22d4ff", l: "FAIR 55–74" },
+              { c: "#ffaa33", l: "POOR 35–54" },
+              { c: "#ff4466", l: "CRITICAL < 35" },
             ].map((row) => (
-              <div key={row.l} className="flex items-center gap-1.5 text-foreground/70">
+              <div key={row.l} className="flex items-center gap-1.5 text-foreground/80">
                 <span className="w-2 h-2 rounded-full" style={{ background: row.c }} />
                 {row.l}
               </div>
@@ -116,7 +157,6 @@ function MapPage() {
           </div>
         </div>
 
-        {/* Details panel */}
         <motion.aside
           key={selected.id}
           initial={{ opacity: 0, x: 20 }}
@@ -128,7 +168,9 @@ function MapPage() {
             {selected.state}
           </div>
           <h2 className="text-2xl font-bold text-foreground mb-1">{selected.name}</h2>
-          <div className="text-xs font-mono text-muted-foreground mb-6">ID · {selected.id}</div>
+          <div className="text-xs font-mono text-muted-foreground mb-6">
+            ID · {selected.id} · {selected.lat.toFixed(2)}°N, {selected.lng.toFixed(2)}°E
+          </div>
 
           <div className="mb-6">
             <div className="text-xs font-mono text-muted-foreground mb-2">RETROREFLECTIVITY SCORE</div>
@@ -145,6 +187,25 @@ function MapPage() {
                 className="h-full"
                 style={{ background: scoreColor(selected.score) }}
               />
+            </div>
+          </div>
+
+          <div className="mb-6">
+            <div className="text-xs font-mono text-muted-foreground mb-2">JUMP TO ZONE</div>
+            <div className="flex flex-wrap gap-1.5">
+              {zones.map((z) => (
+                <button
+                  key={z.id}
+                  onClick={() => setSelected(z)}
+                  className={`text-[10px] font-mono px-2 py-1 rounded border transition-colors ${
+                    selected.id === z.id
+                      ? "border-neon text-neon bg-neon/10"
+                      : "border-border text-muted-foreground hover:text-foreground hover:border-foreground/40"
+                  }`}
+                >
+                  {z.id}
+                </button>
+              ))}
             </div>
           </div>
 
