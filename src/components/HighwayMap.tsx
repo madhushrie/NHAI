@@ -90,7 +90,8 @@ export default function HighwayMap({
   // Fly to specific detection when requested
   useEffect(() => {
     if (!flyToDetectionId) return;
-    const d = detections.find((x) => x.id === flyToDetectionId);
+    const realId = flyToDetectionId.split(":")[0];
+    const d = detections.find((x) => x.id === realId);
     if (!d) return;
     mapRef.current?.flyTo({
       center: [d.lng, d.lat],
