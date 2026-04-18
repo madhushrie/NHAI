@@ -67,6 +67,28 @@ export function ImageAnalyzer() {
 
       const data = await resp.json();
       setResults(data);
+
+      // Persist detection with GPS so it appears on the map
+      let loc = coords;
+      if (!loc) loc = await getCurrentLocation();
+      // Fallback: random point in India if no GPS available (demo)
+      if (!loc) {
+        loc = { lat: 22 + Math.random() * 6, lng: 76 + Math.random() * 8 };
+      }
+      const id = `det_${Date.now()}`;
+      saveDetection({
+        id,
+        lat: loc.lat,
+        lng: loc.lng,
+        score: data.overallScore,
+        grade: data.overallGrade,
+        summary: data.summary,
+        fileName,
+        timestamp: Date.now(),
+        thumbnail: image.length < 200_000 ? image : undefined,
+      });
+      setCoords(loc);
+      setSavedId(id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Analysis failed");
     } finally {
@@ -79,6 +101,8 @@ export function ImageAnalyzer() {
     setFileName("");
     setResults(null);
     setError(null);
+    setCoords(null);
+    setSavedId(null);
   };
 
   return (
