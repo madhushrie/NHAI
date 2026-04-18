@@ -61,11 +61,15 @@ export default function HighwayMap({
   corridors,
   selected,
   onSelect,
+  detections = [],
+  flyToDetectionId,
 }: {
   zones: Zone[];
   corridors: Array<{ from: string; to: string }>;
   selected: Zone;
   onSelect: (z: Zone) => void;
+  detections?: Detection[];
+  flyToDetectionId?: string | null;
 }) {
   const mapRef = useRef<MapRef>(null);
   const [popupZone, setPopupZone] = useState<Zone | null>(null);
