@@ -178,6 +178,44 @@ function MapPage() {
               </ul>
             )}
           </div>
+
+          <div className="mt-6 pt-6 border-t border-border">
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-xs font-mono text-muted-foreground flex items-center gap-1.5">
+                <Radar className="w-3 h-3 text-neon" />
+                AI DETECTIONS ({detections.length})
+              </div>
+              {detections.length > 0 && (
+                <button
+                  onClick={() => clearDetections()}
+                  className="text-[10px] font-mono text-muted-foreground hover:text-destructive flex items-center gap-1"
+                >
+                  <Trash2 className="w-3 h-3" /> CLEAR
+                </button>
+              )}
+            </div>
+            {detections.length === 0 ? (
+              <div className="text-xs text-muted-foreground">
+                Run an AI analysis on the home page — detections with GPS will appear here as pulsing markers.
+              </div>
+            ) : (
+              <ul className="space-y-1.5 max-h-64 overflow-y-auto">
+                {detections.map((d) => (
+                  <li key={d.id}>
+                    <button
+                      onClick={() => setFlyToId(d.id)}
+                      className="w-full text-left text-xs font-mono p-2 rounded border border-border hover:border-neon/60 hover:bg-neon/5 transition-colors flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate text-foreground/80">
+                        {d.lat.toFixed(3)}, {d.lng.toFixed(3)}
+                      </span>
+                      <span style={{ color: scoreColor(d.score) }}>{d.score} · {d.grade}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </motion.aside>
       </div>
     </main>
