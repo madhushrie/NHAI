@@ -95,10 +95,11 @@ export default function HighwayMap({
     if (!d) return;
     mapRef.current?.flyTo({
       center: [d.lng, d.lat],
-      zoom: 11,
-      pitch: 65,
-      bearing: -10,
-      duration: 2000,
+      zoom: 18.5,
+      pitch: 75,
+      bearing: -20,
+      duration: 900,
+      essential: true,
     });
     setPopupDet(d);
   }, [flyToDetectionId, detections]);
@@ -270,6 +271,14 @@ out geom;`;
             anchor="center"
             onClick={(e) => {
               e.originalEvent.stopPropagation();
+              mapRef.current?.flyTo({
+                center: [d.lng, d.lat],
+                zoom: 18.5,
+                pitch: 75,
+                bearing: -20,
+                duration: 900,
+                essential: true,
+              });
               setPopupDet(d);
             }}
           >
