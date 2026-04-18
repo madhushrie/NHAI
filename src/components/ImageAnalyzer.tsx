@@ -9,6 +9,9 @@ import { enhanceImage } from "@/lib/imageEnhance";
 
 export function ImageAnalyzer() {
   const [image, setImage] = useState<string | null>(null);
+  const [originalImage, setOriginalImage] = useState<string | null>(null);
+  const [enhanced, setEnhanced] = useState(false);
+  const [enhancing, setEnhancing] = useState(false);
   const [fileName, setFileName] = useState<string>("");
   const [analyzing, setAnalyzing] = useState(false);
   const [results, setResults] = useState<AnalysisData | null>(null);
