@@ -86,7 +86,14 @@ function MapPage() {
       <div className="grid lg:grid-cols-[1fr_360px] gap-6">
         <div className="relative aspect-[4/5] md:aspect-[5/4] rounded-2xl border border-border bg-surface overflow-hidden glow-card">
           <Suspense fallback={<div className="w-full h-full flex items-center justify-center text-muted-foreground text-sm">Loading map…</div>}>
-            <HighwayMap zones={zones} corridors={corridors} selected={selected} onSelect={setSelected} />
+            <HighwayMap
+              zones={zones}
+              corridors={corridors}
+              selected={selected}
+              onSelect={setSelected}
+              detections={detections}
+              flyToDetectionId={flyToId}
+            />
           </Suspense>
 
           <div className="absolute bottom-4 left-4 z-[400] flex flex-col gap-1.5 text-[10px] font-mono bg-background/80 backdrop-blur px-3 py-2 rounded-md border border-border">
