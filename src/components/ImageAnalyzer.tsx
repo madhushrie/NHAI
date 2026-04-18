@@ -1,10 +1,11 @@
 import { useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Upload, Loader2, ImageIcon, X, MapPin, Crosshair } from "lucide-react";
+import { Upload, Loader2, ImageIcon, X, MapPin, Crosshair, Sparkles, CloudFog } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { AnalysisResults, type AnalysisData } from "./AnalysisResults";
 import { getCurrentLocation, saveDetection, recommendation } from "@/lib/detections";
+import { enhanceImage } from "@/lib/imageEnhance";
 
 export function ImageAnalyzer() {
   const [image, setImage] = useState<string | null>(null);
