@@ -271,6 +271,14 @@ out geom;`;
             anchor="center"
             onClick={(e) => {
               e.originalEvent.stopPropagation();
+              mapRef.current?.flyTo({
+                center: [d.lng, d.lat],
+                zoom: 18.5,
+                pitch: 75,
+                bearing: -20,
+                duration: 900,
+                essential: true,
+              });
               setPopupDet(d);
             }}
           >
