@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { lazy, Suspense, useState } from "react";
-import { MapPin } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { MapPin, Trash2, Radar } from "lucide-react";
 import type { Zone } from "@/components/HighwayMap";
+import { loadDetections, clearDetections, type Detection } from "@/lib/detections";
 
 const HighwayMap = lazy(() => import("@/components/HighwayMap"));
 
