@@ -57,6 +57,19 @@ function scoreColor(score: number) {
 
 function MapPage() {
   const [selected, setSelected] = useState<Zone>(zones[0]);
+  const [detections, setDetections] = useState<Detection[]>([]);
+  const [flyToId, setFlyToId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDetections(loadDetections());
+    const handler = () => setDetections(loadDetections());
+    window.addEventListener("rr:detections-updated", handler);
+    window.addEventListener("storage", handler);
+    return () => {
+      window.removeEventListener("rr:detections-updated", handler);
+      window.removeEventListener("storage", handler);
+    };
+  }, []);
 
   return (
     <main className="max-w-7xl mx-auto px-6 py-12">
