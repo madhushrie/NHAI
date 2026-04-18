@@ -1,13 +1,17 @@
 import { useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Upload, Loader2, ImageIcon, X, MapPin, Crosshair } from "lucide-react";
+import { Upload, Loader2, ImageIcon, X, MapPin, Crosshair, Sparkles, CloudFog } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { AnalysisResults, type AnalysisData } from "./AnalysisResults";
 import { getCurrentLocation, saveDetection, recommendation } from "@/lib/detections";
+import { enhanceImage } from "@/lib/imageEnhance";
 
 export function ImageAnalyzer() {
   const [image, setImage] = useState<string | null>(null);
+  const [originalImage, setOriginalImage] = useState<string | null>(null);
+  const [enhanced, setEnhanced] = useState(false);
+  const [enhancing, setEnhancing] = useState(false);
   const [fileName, setFileName] = useState<string>("");
   const [analyzing, setAnalyzing] = useState(false);
   const [results, setResults] = useState<AnalysisData | null>(null);
@@ -29,11 +33,35 @@ export function ImageAnalyzer() {
     if (!file.type.startsWith("image/")) return;
     setError(null);
     setResults(null);
+    setEnhanced(false);
     setFileName(file.name);
     const reader = new FileReader();
-    reader.onload = (e) => setImage(e.target?.result as string);
+    reader.onload = (e) => {
+      const url = e.target?.result as string;
+      setImage(url);
+      setOriginalImage(url);
+    };
     reader.readAsDataURL(file);
   }, []);
+
+  const toggleEnhance = async () => {
+    if (!originalImage) return;
+    if (enhanced) {
+      setImage(originalImage);
+      setEnhanced(false);
+      return;
+    }
+    setEnhancing(true);
+    try {
+      const out = await enhanceImage(originalImage);
+      setImage(out);
+      setEnhanced(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Enhancement failed");
+    } finally {
+      setEnhancing(false);
+    }
+  };
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -98,6 +126,8 @@ export function ImageAnalyzer() {
 
   const reset = () => {
     setImage(null);
+    setOriginalImage(null);
+    setEnhanced(false);
     setFileName("");
     setResults(null);
     setError(null);
@@ -194,8 +224,30 @@ export function ImageAnalyzer() {
                 <div className="flex items-center gap-2 text-sm text-muted-foreground min-w-0">
                   <ImageIcon className="w-4 h-4 shrink-0" />
                   <span className="font-mono truncate max-w-[200px]">{fileName}</span>
+                  {enhanced && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan/10 text-cyan border border-cyan/30">
+                      ENHANCED
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={toggleEnhance}
+                    disabled={enhancing || analyzing}
+                    className="gap-2"
+                    title="Histogram equalization + dehaze for night/fog/low-light images"
+                  >
+                    {enhancing ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : enhanced ? (
+                      <Sparkles className="w-3.5 h-3.5 text-cyan" />
+                    ) : (
+                      <CloudFog className="w-3.5 h-3.5" />
+                    )}
+                    {enhanced ? "Show Original" : "Enhance Night/Fog"}
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
