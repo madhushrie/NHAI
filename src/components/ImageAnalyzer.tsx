@@ -33,11 +33,35 @@ export function ImageAnalyzer() {
     if (!file.type.startsWith("image/")) return;
     setError(null);
     setResults(null);
+    setEnhanced(false);
     setFileName(file.name);
     const reader = new FileReader();
-    reader.onload = (e) => setImage(e.target?.result as string);
+    reader.onload = (e) => {
+      const url = e.target?.result as string;
+      setImage(url);
+      setOriginalImage(url);
+    };
     reader.readAsDataURL(file);
   }, []);
+
+  const toggleEnhance = async () => {
+    if (!originalImage) return;
+    if (enhanced) {
+      setImage(originalImage);
+      setEnhanced(false);
+      return;
+    }
+    setEnhancing(true);
+    try {
+      const out = await enhanceImage(originalImage);
+      setImage(out);
+      setEnhanced(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Enhancement failed");
+    } finally {
+      setEnhancing(false);
+    }
+  };
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
