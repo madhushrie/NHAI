@@ -190,30 +190,68 @@ export function ImageAnalyzer() {
               </div>
 
               {/* Actions bar */}
-              <div className="flex items-center justify-between p-4 bg-surface border-t border-border">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <ImageIcon className="w-4 h-4" />
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 bg-surface border-t border-border">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground min-w-0">
+                  <ImageIcon className="w-4 h-4 shrink-0" />
                   <span className="font-mono truncate max-w-[200px]">{fileName}</span>
                 </div>
-                <Button
-                  variant="neon"
-                  onClick={analyze}
-                  disabled={analyzing}
-                  className="gap-2"
-                >
-                  {analyzing ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Analyzing...
-                    </>
-                  ) : results ? (
-                    "Re-analyze"
-                  ) : (
-                    "Analyze Image"
-                  )}
-                </Button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={captureLocation}
+                    disabled={locating || analyzing}
+                    className="gap-2"
+                  >
+                    {locating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Crosshair className="w-3.5 h-3.5" />}
+                    {coords ? `${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)}` : "Capture GPS"}
+                  </Button>
+                  <Button
+                    variant="neon"
+                    onClick={analyze}
+                    disabled={analyzing}
+                    className="gap-2"
+                  >
+                    {analyzing ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Analyzing...
+                      </>
+                    ) : results ? (
+                      "Re-analyze"
+                    ) : (
+                      "Analyze + Log Location"
+                    )}
+                  </Button>
+                </div>
               </div>
             </div>
+
+            {savedId && results && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="mt-4 p-4 rounded-lg bg-cyan/5 border border-cyan/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-3">
+                  <MapPin className="w-5 h-5 text-cyan mt-0.5 shrink-0" />
+                  <div className="text-sm">
+                    <div className="text-foreground font-medium">
+                      Detection logged at {coords?.lat.toFixed(4)}°, {coords?.lng.toFixed(4)}°
+                    </div>
+                    <div className="text-muted-foreground mt-0.5">
+                      {recommendation(results.overallScore, results.overallGrade)}
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  to="/map"
+                  className="text-xs font-mono text-cyan hover:text-neon underline shrink-0"
+                >
+                  VIEW ON MAP →
+                </Link>
+              </motion.div>
+            )}
 
             {error && (
               <motion.div
