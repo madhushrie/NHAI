@@ -61,8 +61,20 @@ function MapPage() {
   const [flyToId, setFlyToId] = useState<string | null>(null);
 
   useEffect(() => {
-    setDetections(loadDetections());
-    const handler = () => setDetections(loadDetections());
+    const initial = loadDetections();
+    setDetections(initial);
+    // Auto fly-to newest detection on mount (e.g. arriving from analyzer)
+    if (initial.length > 0) {
+      setFlyToId(initial[0].id + ":" + Date.now());
+    }
+    const handler = () => {
+      const next = loadDetections();
+      setDetections(next);
+      if (next.length > 0) {
+        // Append timestamp so re-saving the same detection still triggers fly-to
+        setFlyToId(next[0].id + ":" + Date.now());
+      }
+    };
     window.addEventListener("rr:detections-updated", handler);
     window.addEventListener("storage", handler);
     return () => {
