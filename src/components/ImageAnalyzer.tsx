@@ -224,8 +224,30 @@ export function ImageAnalyzer() {
                 <div className="flex items-center gap-2 text-sm text-muted-foreground min-w-0">
                   <ImageIcon className="w-4 h-4 shrink-0" />
                   <span className="font-mono truncate max-w-[200px]">{fileName}</span>
+                  {enhanced && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan/10 text-cyan border border-cyan/30">
+                      ENHANCED
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={toggleEnhance}
+                    disabled={enhancing || analyzing}
+                    className="gap-2"
+                    title="Histogram equalization + dehaze for night/fog/low-light images"
+                  >
+                    {enhancing ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : enhanced ? (
+                      <Sparkles className="w-3.5 h-3.5 text-cyan" />
+                    ) : (
+                      <CloudFog className="w-3.5 h-3.5" />
+                    )}
+                    {enhanced ? "Show Original" : "Enhance Night/Fog"}
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
