@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { lazy, Suspense, useState } from "react";
-import { MapPin } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { MapPin, Trash2, Radar } from "lucide-react";
 import type { Zone } from "@/components/HighwayMap";
+import { loadDetections, clearDetections, type Detection } from "@/lib/detections";
 
 const HighwayMap = lazy(() => import("@/components/HighwayMap"));
 
@@ -56,6 +57,19 @@ function scoreColor(score: number) {
 
 function MapPage() {
   const [selected, setSelected] = useState<Zone>(zones[0]);
+  const [detections, setDetections] = useState<Detection[]>([]);
+  const [flyToId, setFlyToId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDetections(loadDetections());
+    const handler = () => setDetections(loadDetections());
+    window.addEventListener("rr:detections-updated", handler);
+    window.addEventListener("storage", handler);
+    return () => {
+      window.removeEventListener("rr:detections-updated", handler);
+      window.removeEventListener("storage", handler);
+    };
+  }, []);
 
   return (
     <main className="max-w-7xl mx-auto px-6 py-12">
@@ -72,7 +86,14 @@ function MapPage() {
       <div className="grid lg:grid-cols-[1fr_360px] gap-6">
         <div className="relative aspect-[4/5] md:aspect-[5/4] rounded-2xl border border-border bg-surface overflow-hidden glow-card">
           <Suspense fallback={<div className="w-full h-full flex items-center justify-center text-muted-foreground text-sm">Loading map…</div>}>
-            <HighwayMap zones={zones} corridors={corridors} selected={selected} onSelect={setSelected} />
+            <HighwayMap
+              zones={zones}
+              corridors={corridors}
+              selected={selected}
+              onSelect={setSelected}
+              detections={detections}
+              flyToDetectionId={flyToId}
+            />
           </Suspense>
 
           <div className="absolute bottom-4 left-4 z-[400] flex flex-col gap-1.5 text-[10px] font-mono bg-background/80 backdrop-blur px-3 py-2 rounded-md border border-border">
@@ -152,6 +173,44 @@ function MapPage() {
                   <li key={i} className="text-sm text-foreground/90 flex gap-2">
                     <span className="text-cyan">›</span>
                     {issue}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="mt-6 pt-6 border-t border-border">
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-xs font-mono text-muted-foreground flex items-center gap-1.5">
+                <Radar className="w-3 h-3 text-neon" />
+                AI DETECTIONS ({detections.length})
+              </div>
+              {detections.length > 0 && (
+                <button
+                  onClick={() => clearDetections()}
+                  className="text-[10px] font-mono text-muted-foreground hover:text-destructive flex items-center gap-1"
+                >
+                  <Trash2 className="w-3 h-3" /> CLEAR
+                </button>
+              )}
+            </div>
+            {detections.length === 0 ? (
+              <div className="text-xs text-muted-foreground">
+                Run an AI analysis on the home page — detections with GPS will appear here as pulsing markers.
+              </div>
+            ) : (
+              <ul className="space-y-1.5 max-h-64 overflow-y-auto">
+                {detections.map((d) => (
+                  <li key={d.id}>
+                    <button
+                      onClick={() => setFlyToId(d.id)}
+                      className="w-full text-left text-xs font-mono p-2 rounded border border-border hover:border-neon/60 hover:bg-neon/5 transition-colors flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate text-foreground/80">
+                        {d.lat.toFixed(3)}, {d.lng.toFixed(3)}
+                      </span>
+                      <span style={{ color: scoreColor(d.score) }}>{d.score} · {d.grade}</span>
+                    </button>
                   </li>
                 ))}
               </ul>

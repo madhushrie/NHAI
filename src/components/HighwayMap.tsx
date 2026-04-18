@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Map, { Source, Layer, Marker, Popup, NavigationControl, type MapRef } from "react-map-gl/maplibre";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import type { Detection } from "@/lib/detections";
 
 export type Zone = {
   id: string;
@@ -60,17 +61,22 @@ export default function HighwayMap({
   corridors,
   selected,
   onSelect,
+  detections = [],
+  flyToDetectionId,
 }: {
   zones: Zone[];
   corridors: Array<{ from: string; to: string }>;
   selected: Zone;
   onSelect: (z: Zone) => void;
+  detections?: Detection[];
+  flyToDetectionId?: string | null;
 }) {
   const mapRef = useRef<MapRef>(null);
   const [popupZone, setPopupZone] = useState<Zone | null>(null);
+  const [popupDet, setPopupDet] = useState<Detection | null>(null);
   const [highways, setHighways] = useState<GeoJSON.FeatureCollection | null>(null);
 
-  // Fly to selected
+  // Fly to selected zone
   useEffect(() => {
     mapRef.current?.flyTo({
       center: [selected.lng, selected.lat],
@@ -80,6 +86,21 @@ export default function HighwayMap({
       duration: 1800,
     });
   }, [selected]);
+
+  // Fly to specific detection when requested
+  useEffect(() => {
+    if (!flyToDetectionId) return;
+    const d = detections.find((x) => x.id === flyToDetectionId);
+    if (!d) return;
+    mapRef.current?.flyTo({
+      center: [d.lng, d.lat],
+      zoom: 11,
+      pitch: 65,
+      bearing: -10,
+      duration: 2000,
+    });
+    setPopupDet(d);
+  }, [flyToDetectionId, detections]);
 
   // Fetch real National Highway geometry from Overpass API (key-less)
   useEffect(() => {
@@ -237,6 +258,38 @@ out geom;`;
         );
       })}
 
+      {/* AI detection markers (pulsing) */}
+      {detections.map((d) => {
+        const color = scoreColor(d.score);
+        return (
+          <Marker
+            key={d.id}
+            longitude={d.lng}
+            latitude={d.lat}
+            anchor="center"
+            onClick={(e) => {
+              e.originalEvent.stopPropagation();
+              setPopupDet(d);
+            }}
+          >
+            <div className="relative" style={{ width: 18, height: 18, cursor: "pointer" }}>
+              <span
+                className="absolute inset-0 rounded-full animate-ping"
+                style={{ background: color, opacity: 0.5 }}
+              />
+              <span
+                className="absolute inset-0 rounded-full"
+                style={{
+                  background: color,
+                  border: "2px solid #fff",
+                  boxShadow: `0 0 14px ${color}`,
+                }}
+              />
+            </div>
+          </Marker>
+        );
+      })}
+
       {popupZone && (
         <Popup
           longitude={popupZone.lng}
@@ -249,6 +302,24 @@ out geom;`;
           <div className="text-xs text-black">
             <div className="font-bold">{popupZone.name}</div>
             <div>Score: {popupZone.score}/100</div>
+          </div>
+        </Popup>
+      )}
+
+      {popupDet && (
+        <Popup
+          longitude={popupDet.lng}
+          latitude={popupDet.lat}
+          anchor="bottom"
+          onClose={() => setPopupDet(null)}
+          closeButton
+          offset={16}
+        >
+          <div className="text-xs text-black max-w-[220px]">
+            <div className="font-bold">AI Detection · {popupDet.grade}</div>
+            <div>Score: {popupDet.score}/100</div>
+            <div className="opacity-70 mt-1 truncate">{popupDet.fileName}</div>
+            <div className="opacity-70">{popupDet.lat.toFixed(4)}, {popupDet.lng.toFixed(4)}</div>
           </div>
         </Popup>
       )}
