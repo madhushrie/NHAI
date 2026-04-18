@@ -126,6 +126,8 @@ export function ImageAnalyzer() {
 
   const reset = () => {
     setImage(null);
+    setOriginalImage(null);
+    setEnhanced(false);
     setFileName("");
     setResults(null);
     setError(null);
