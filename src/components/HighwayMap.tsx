@@ -73,9 +73,10 @@ export default function HighwayMap({
 }) {
   const mapRef = useRef<MapRef>(null);
   const [popupZone, setPopupZone] = useState<Zone | null>(null);
+  const [popupDet, setPopupDet] = useState<Detection | null>(null);
   const [highways, setHighways] = useState<GeoJSON.FeatureCollection | null>(null);
 
-  // Fly to selected
+  // Fly to selected zone
   useEffect(() => {
     mapRef.current?.flyTo({
       center: [selected.lng, selected.lat],
@@ -85,6 +86,21 @@ export default function HighwayMap({
       duration: 1800,
     });
   }, [selected]);
+
+  // Fly to specific detection when requested
+  useEffect(() => {
+    if (!flyToDetectionId) return;
+    const d = detections.find((x) => x.id === flyToDetectionId);
+    if (!d) return;
+    mapRef.current?.flyTo({
+      center: [d.lng, d.lat],
+      zoom: 11,
+      pitch: 65,
+      bearing: -10,
+      duration: 2000,
+    });
+    setPopupDet(d);
+  }, [flyToDetectionId, detections]);
 
   // Fetch real National Highway geometry from Overpass API (key-less)
   useEffect(() => {
