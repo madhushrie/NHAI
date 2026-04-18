@@ -1,8 +1,10 @@
 import { useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Upload, Loader2, ImageIcon, X } from "lucide-react";
+import { Upload, Loader2, ImageIcon, X, MapPin, Crosshair } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { AnalysisResults, type AnalysisData } from "./AnalysisResults";
+import { getCurrentLocation, saveDetection, recommendation } from "@/lib/detections";
 
 export function ImageAnalyzer() {
   const [image, setImage] = useState<string | null>(null);
@@ -10,7 +12,18 @@ export function ImageAnalyzer() {
   const [analyzing, setAnalyzing] = useState(false);
   const [results, setResults] = useState<AnalysisData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [savedId, setSavedId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const captureLocation = async () => {
+    setLocating(true);
+    const loc = await getCurrentLocation();
+    setLocating(false);
+    if (loc) setCoords(loc);
+    else setError("Could not get GPS location. Allow location access or set manually.");
+  };
 
   const handleFile = useCallback((file: File) => {
     if (!file.type.startsWith("image/")) return;
