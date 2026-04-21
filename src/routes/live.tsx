@@ -1,16 +1,35 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Camera, CameraOff, Radio, MapPin, Gauge, AlertTriangle, CheckCircle2, Loader2, ScanLine } from "lucide-react";
+import {
+  Camera,
+  CameraOff,
+  Radio,
+  MapPin,
+  Gauge,
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  ScanLine,
+  Upload,
+  Sun,
+  Moon,
+  Film,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { saveDetection, getCurrentLocation, recommendation, type Detection } from "@/lib/detections";
+import { enhanceImage } from "@/lib/imageEnhance";
 
 export const Route = createFileRoute("/live")({
   component: LivePage,
   head: () => ({
     meta: [
       { title: "Live Vehicle Scan — RetroReflectAI" },
-      { name: "description", content: "Vehicle-mounted real-time road retroreflectivity scanning with GPS tagging." },
+      {
+        name: "description",
+        content:
+          "Vehicle-mounted real-time road retroreflectivity scanning with GPS tagging, video upload simulation, and Day/Night dual-mode.",
+      },
     ],
   }),
 });
@@ -25,6 +44,9 @@ type ScanEvent = {
   summary: string;
 };
 
+type SourceMode = "camera" | "video";
+type DayNightMode = "day" | "night";
+
 function LivePage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -32,7 +54,10 @@ function LivePage() {
   const intervalRef = useRef<number | null>(null);
   const watchRef = useRef<number | null>(null);
   const inFlightRef = useRef(false);
+  const videoUrlRef = useRef<string | null>(null);
 
+  const [sourceMode, setSourceMode] = useState<SourceMode>("camera");
+  const [dayNight, setDayNight] = useState<DayNightMode>("day");
   const [active, setActive] = useState(false);
   const [intervalSec, setIntervalSec] = useState(5);
   const [error, setError] = useState<string | null>(null);
@@ -40,9 +65,29 @@ function LivePage() {
   const [scanning, setScanning] = useState(false);
   const [coords, setCoords] = useState<{ lat: number; lng: number; speed?: number | null } | null>(null);
   const [scanCount, setScanCount] = useState(0);
+  const [videoName, setVideoName] = useState<string | null>(null);
+
+  const stopAll = useCallback(() => {
+    if (intervalRef.current) {
+      window.clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+    if (watchRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchRef.current);
+      watchRef.current = null;
+    }
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.pause();
+      videoRef.current.srcObject = null;
+    }
+    setActive(false);
+  }, []);
 
   const startCamera = async () => {
     setError(null);
+    stopAll();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -51,9 +96,11 @@ function LivePage() {
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
+        videoRef.current.src = "";
+        videoRef.current.muted = true;
+        videoRef.current.loop = false;
         await videoRef.current.play();
       }
-      // Start GPS watch
       if (navigator.geolocation) {
         watchRef.current = navigator.geolocation.watchPosition(
           (pos) => setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude, speed: pos.coords.speed }),
@@ -67,21 +114,34 @@ function LivePage() {
     }
   };
 
-  const stopCamera = useCallback(() => {
-    if (intervalRef.current) {
-      window.clearInterval(intervalRef.current);
-      intervalRef.current = null;
+  const handleVideoUpload = async (file: File) => {
+    setError(null);
+    stopAll();
+    try {
+      if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
+      const url = URL.createObjectURL(file);
+      videoUrlRef.current = url;
+      setVideoName(file.name);
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+        videoRef.current.src = url;
+        videoRef.current.muted = true;
+        videoRef.current.loop = true;
+        videoRef.current.playsInline = true;
+        await videoRef.current.play();
+      }
+      setActive(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load video.");
     }
-    if (watchRef.current !== null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(watchRef.current);
-      watchRef.current = null;
-    }
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    setActive(false);
-  }, []);
+  };
 
-  useEffect(() => () => stopCamera(), [stopCamera]);
+  useEffect(() => {
+    return () => {
+      stopAll();
+      if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
+    };
+  }, [stopAll]);
 
   const captureAndAnalyze = useCallback(async () => {
     if (inFlightRef.current) return;
@@ -100,7 +160,21 @@ function LivePage() {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       ctx.drawImage(video, 0, 0, w, h);
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+      let dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+
+      // Night mode: enhance frame before analysis (histogram eq + dehaze + contrast)
+      if (dayNight === "night") {
+        try {
+          dataUrl = await enhanceImage(dataUrl, {
+            equalize: true,
+            contrast: 1.4,
+            brightness: 20,
+            dehaze: 0.4,
+          });
+        } catch {
+          // fall back to raw frame on failure
+        }
+      }
 
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
       const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -125,15 +199,25 @@ function LivePage() {
         score: data.overallScore,
         grade: data.overallGrade,
         summary: data.summary,
-        fileName: `live-scan-${new Date().toISOString().slice(11, 19)}.jpg`,
+        fileName: `${sourceMode}-${dayNight}-${new Date().toISOString().slice(11, 19)}.jpg`,
         timestamp: Date.now(),
         thumbnail: dataUrl.length < 200_000 ? dataUrl : undefined,
       });
 
-      setEvents((prev) => [
-        { id, ts: Date.now(), score: data.overallScore, grade: data.overallGrade, lat: loc!.lat, lng: loc!.lng, summary: data.summary },
-        ...prev,
-      ].slice(0, 20));
+      setEvents((prev) =>
+        [
+          {
+            id,
+            ts: Date.now(),
+            score: data.overallScore,
+            grade: data.overallGrade,
+            lat: loc!.lat,
+            lng: loc!.lng,
+            summary: data.summary,
+          },
+          ...prev,
+        ].slice(0, 20)
+      );
       setScanCount((c) => c + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Scan failed");
@@ -141,7 +225,7 @@ function LivePage() {
       inFlightRef.current = false;
       setScanning(false);
     }
-  }, [coords]);
+  }, [coords, dayNight, sourceMode]);
 
   // Auto-scan loop
   useEffect(() => {
@@ -178,17 +262,36 @@ function LivePage() {
               <span className="text-neon text-glow-neon">Road Scan</span>
             </h1>
             <p className="text-muted-foreground mt-2 max-w-2xl">
-              Mount your phone on the dashboard. The system auto-captures frames, analyzes retroreflectivity in real time, and logs GPS-tagged detections as you drive.
+              Use a phone camera or upload a road video — the system processes frames continuously, detecting
+              retroreflectivity in real time. Switch Day/Night to adapt for sunlight or low-light/fog.
             </p>
           </div>
           <div className="flex items-center gap-2">
             {!active ? (
-              <Button variant="neon" onClick={startCamera} className="gap-2">
-                <Camera className="w-4 h-4" />
-                Start Live Scan
-              </Button>
+              sourceMode === "camera" ? (
+                <Button variant="neon" onClick={startCamera} className="gap-2">
+                  <Camera className="w-4 h-4" />
+                  Start Live Scan
+                </Button>
+              ) : (
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="file"
+                    accept="video/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleVideoUpload(f);
+                    }}
+                  />
+                  <span className="inline-flex items-center gap-2 h-9 px-4 rounded-md bg-neon text-neon-foreground font-bold glow-neon hover:brightness-110 transition-all text-sm">
+                    <Upload className="w-4 h-4" />
+                    Upload Road Video
+                  </span>
+                </label>
+              )
             ) : (
-              <Button variant="outline" onClick={stopCamera} className="gap-2">
+              <Button variant="outline" onClick={stopAll} className="gap-2">
                 <CameraOff className="w-4 h-4" />
                 Stop
               </Button>
@@ -196,26 +299,87 @@ function LivePage() {
           </div>
         </div>
 
+        {/* Source + Day/Night toggles */}
+        <div className="grid sm:grid-cols-2 gap-3 mb-6">
+          <div className="rounded-lg bg-surface border border-border p-2 flex items-center gap-1">
+            <span className="text-xs font-mono text-muted-foreground px-2">SOURCE</span>
+            <button
+              onClick={() => {
+                stopAll();
+                setSourceMode("camera");
+              }}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-mono transition-all ${
+                sourceMode === "camera"
+                  ? "bg-neon/15 text-neon border border-neon/40"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Camera className="w-3.5 h-3.5" /> WEBCAM
+            </button>
+            <button
+              onClick={() => {
+                stopAll();
+                setSourceMode("video");
+              }}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-mono transition-all ${
+                sourceMode === "video"
+                  ? "bg-neon/15 text-neon border border-neon/40"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Film className="w-3.5 h-3.5" /> VIDEO FILE
+            </button>
+          </div>
+          <div className="rounded-lg bg-surface border border-border p-2 flex items-center gap-1">
+            <span className="text-xs font-mono text-muted-foreground px-2">MODE</span>
+            <button
+              onClick={() => setDayNight("day")}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-mono transition-all ${
+                dayNight === "day"
+                  ? "bg-yellow-400/15 text-yellow-400 border border-yellow-400/40"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Sun className="w-3.5 h-3.5" /> DAY · SUNLIGHT + AI
+            </button>
+            <button
+              onClick={() => setDayNight("night")}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-mono transition-all ${
+                dayNight === "night"
+                  ? "bg-cyan/15 text-cyan border border-cyan/40"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Moon className="w-3.5 h-3.5" /> NIGHT · LED + ENHANCE
+            </button>
+          </div>
+        </div>
+
         <div className="grid lg:grid-cols-3 gap-6">
-          {/* Camera feed */}
+          {/* Camera / video feed */}
           <div className="lg:col-span-2">
             <div className="relative rounded-2xl overflow-hidden border border-border glow-card bg-black aspect-video">
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                className="w-full h-full object-cover"
-              />
+              <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
               <canvas ref={canvasRef} className="hidden" />
 
               {!active && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center gap-3 bg-surface/80">
                   <div className="w-16 h-16 rounded-full bg-neon/10 flex items-center justify-center">
-                    <Camera className="w-7 h-7 text-neon" />
+                    {sourceMode === "camera" ? (
+                      <Camera className="w-7 h-7 text-neon" />
+                    ) : (
+                      <Film className="w-7 h-7 text-neon" />
+                    )}
                   </div>
                   <div>
-                    <p className="text-lg font-medium text-foreground">Camera idle</p>
-                    <p className="text-sm text-muted-foreground">Tap "Start Live Scan" to begin</p>
+                    <p className="text-lg font-medium text-foreground">
+                      {sourceMode === "camera" ? "Camera idle" : "No video loaded"}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {sourceMode === "camera"
+                        ? 'Tap "Start Live Scan" to begin'
+                        : 'Tap "Upload Road Video" to simulate a vehicle dashcam'}
+                    </p>
                   </div>
                 </div>
               )}
@@ -224,13 +388,11 @@ function LivePage() {
                 <>
                   {/* Scanning HUD overlay */}
                   <div className="absolute inset-0 pointer-events-none">
-                    {/* Corner brackets */}
                     <div className="absolute top-4 left-4 w-10 h-10 border-l-2 border-t-2 border-neon" />
                     <div className="absolute top-4 right-4 w-10 h-10 border-r-2 border-t-2 border-neon" />
                     <div className="absolute bottom-4 left-4 w-10 h-10 border-l-2 border-b-2 border-neon" />
                     <div className="absolute bottom-4 right-4 w-10 h-10 border-r-2 border-b-2 border-neon" />
 
-                    {/* Scan line */}
                     <motion.div
                       className="absolute left-4 right-4 h-0.5 bg-neon shadow-[0_0_12px_var(--neon)]"
                       initial={{ top: "10%" }}
@@ -238,15 +400,16 @@ function LivePage() {
                       transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
                     />
 
-                    {/* Top-left status */}
                     <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-background/70 backdrop-blur px-3 py-1.5 rounded-full border border-neon/40">
                       <span className="w-2 h-2 rounded-full bg-destructive animate-pulse" />
                       <span className="text-xs font-mono text-neon tracking-widest">
                         {scanning ? "ANALYZING..." : "LIVE · SCANNING"}
                       </span>
+                      <span className="text-[10px] font-mono opacity-70 ml-1">
+                        {dayNight === "night" ? "· NIGHT" : "· DAY"}
+                      </span>
                     </div>
 
-                    {/* HUD stats bottom */}
                     <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-4 bg-background/70 backdrop-blur px-4 py-2 rounded-lg border border-border font-mono text-xs">
                       <div className="flex items-center gap-1.5 text-cyan">
                         <Gauge className="w-3.5 h-3.5" />
@@ -291,6 +454,12 @@ function LivePage() {
                 Scan now
               </Button>
             </div>
+
+            {sourceMode === "video" && videoName && (
+              <p className="mt-2 text-xs font-mono text-muted-foreground truncate">
+                Source: <span className="text-foreground">{videoName}</span> · loops continuously
+              </p>
+            )}
 
             {error && (
               <div className="mt-4 p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-sm flex items-start gap-2">
