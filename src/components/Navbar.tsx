@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Activity, Map, Info, Scan, Menu, X, FileBarChart2, Radio } from "lucide-react";
 import { useState } from "react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 const links = [
   { to: "/", label: "Analyzer", icon: Scan },
@@ -40,13 +41,16 @@ export function Navbar() {
           ))}
         </nav>
 
-        <button
-          onClick={() => setOpen((o) => !o)}
-          className="md:hidden p-2 text-foreground"
-          aria-label="Toggle menu"
-        >
-          {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <button
+            onClick={() => setOpen((o) => !o)}
+            className="md:hidden p-2 text-foreground"
+            aria-label="Toggle menu"
+          >
+            {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
       {open && (

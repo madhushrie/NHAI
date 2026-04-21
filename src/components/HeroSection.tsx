@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Shield, Scan, Zap } from "lucide-react";
+import { Scan } from "lucide-react";
 
 export function HeroSection({ onScrollToAnalyzer }: { onScrollToAnalyzer: () => void }) {
   return (
@@ -35,18 +35,13 @@ export function HeroSection({ onScrollToAnalyzer }: { onScrollToAnalyzer: () => 
             no traffic stops, no risk.
           </p>
 
-          {/* Feature pills */}
-          <div className="flex flex-wrap justify-center gap-4 mb-10">
-            {[
-              { icon: Scan, label: "Image Analysis", color: "text-neon" },
-              { icon: Zap, label: "Instant Results", color: "text-cyan" },
-              { icon: Shield, label: "Safety Grading", color: "text-neon" },
-            ].map(({ icon: Icon, label, color }) => (
-              <div key={label} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-surface border border-border">
-                <Icon className={`w-4 h-4 ${color}`} />
-                <span className="text-sm text-surface-foreground">{label}</span>
-              </div>
-            ))}
+          {/* Feature headings — text only, minimal government-grade layout */}
+          <div className="flex flex-wrap justify-center gap-x-10 gap-y-3 mb-10 text-sm font-mono uppercase tracking-widest text-muted-foreground">
+            <span>Image Analysis</span>
+            <span className="hidden md:inline opacity-40">·</span>
+            <span>Instant Results</span>
+            <span className="hidden md:inline opacity-40">·</span>
+            <span>Safety Grading</span>
           </div>
 
           <motion.button
