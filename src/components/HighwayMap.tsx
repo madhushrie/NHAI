@@ -27,39 +27,39 @@ function scoreColor(score: number) {
 // - CARTO voyager / dark for label-friendly base
 // - AWS Terrarium DEM for real 3D terrain
 function buildMapStyle(mode: "day" | "night"): maplibregl.StyleSpecification {
-  const baseTiles =
-    mode === "day"
-      ? [
-          "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
-          "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
-          "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
-        ]
-      : [
-          "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-          "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-          "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        ];
-
-  const skyColor = mode === "day" ? "#cfe4ff" : "#0a0f1a";
-  const horizonColor = mode === "day" ? "#eaf2ff" : "#1a2540";
-  const fogColor = mode === "day" ? "#e8eef7" : "#0a0f1a";
+  const skyColor = mode === "day" ? "#9fc7ff" : "#05080f";
+  const horizonColor = mode === "day" ? "#dbe8fb" : "#0f1a30";
+  const fogColor = mode === "day" ? "#dde6f2" : "#05080f";
 
   return {
     version: 8,
     glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
     sources: {
-      base: {
-        type: "raster",
-        tiles: baseTiles,
-        tileSize: 256,
-        attribution: "© OpenStreetMap © CARTO",
-      },
       satellite: {
         type: "raster",
         tiles: [
           "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
         ],
         tileSize: 256,
+        maxzoom: 19,
+        attribution: "© Esri, Maxar, Earthstar Geographics",
+      },
+      labels: {
+        type: "raster",
+        tiles: [
+          "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+        ],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: "© Esri",
+      },
+      transportation: {
+        type: "raster",
+        tiles: [
+          "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+        ],
+        tileSize: 256,
+        maxzoom: 19,
         attribution: "© Esri",
       },
       terrain: {
@@ -71,25 +71,42 @@ function buildMapStyle(mode: "day" | "night"): maplibregl.StyleSpecification {
       },
     },
     layers: [
-      { id: "satellite", type: "raster", source: "satellite", paint: { "raster-opacity": 0.45 } },
       {
-        id: "base",
+        id: "satellite",
         type: "raster",
-        source: "base",
-        paint: { "raster-opacity": mode === "day" ? 0.75 : 0.85 },
+        source: "satellite",
+        paint: {
+          "raster-opacity": 1,
+          "raster-saturation": mode === "day" ? 0.05 : -0.15,
+          "raster-brightness-min": mode === "day" ? 0 : 0,
+          "raster-brightness-max": mode === "day" ? 1 : 0.75,
+          "raster-contrast": mode === "day" ? 0.05 : 0.15,
+        },
       },
       {
         id: "hillshade",
         type: "hillshade",
         source: "terrain",
         paint: {
-          "hillshade-shadow-color": mode === "day" ? "#7a8699" : "#000014",
-          "hillshade-highlight-color": mode === "day" ? "#ffffff" : "#3a4a6a",
-          "hillshade-exaggeration": 0.6,
+          "hillshade-shadow-color": mode === "day" ? "#3a4055" : "#000010",
+          "hillshade-highlight-color": mode === "day" ? "#ffffff" : "#2a3a5a",
+          "hillshade-exaggeration": 0.35,
         },
       },
+      {
+        id: "transportation",
+        type: "raster",
+        source: "transportation",
+        paint: { "raster-opacity": 0.85 },
+      },
+      {
+        id: "labels",
+        type: "raster",
+        source: "labels",
+        paint: { "raster-opacity": mode === "day" ? 0.9 : 0.75 },
+      },
     ],
-    terrain: { source: "terrain", exaggeration: 1.5 },
+    terrain: { source: "terrain", exaggeration: 1.4 },
     sky: {
       "sky-color": skyColor,
       "sky-horizon-blend": 0.6,
