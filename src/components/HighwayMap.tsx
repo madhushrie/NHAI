@@ -21,40 +21,85 @@ function scoreColor(score: number) {
   return "#ff4466";
 }
 
-// Free, key-less raster style (CARTO dark) wrapped as a MapLibre style.
-// We add terrain via the public AWS terrain DEM tiles (key-less).
-const mapStyle: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {
-    "carto-dark": {
-      type: "raster",
-      tiles: [
-        "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-      ],
-      tileSize: 256,
-      attribution: "© OpenStreetMap © CARTO",
+// Build a style dynamically based on day/night mode.
+// Uses key-less tile sources:
+// - ESRI World Imagery (satellite) for realistic terrain feel
+// - CARTO voyager / dark for label-friendly base
+// - AWS Terrarium DEM for real 3D terrain
+function buildMapStyle(mode: "day" | "night"): maplibregl.StyleSpecification {
+  const baseTiles =
+    mode === "day"
+      ? [
+          "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
+          "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
+          "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
+        ]
+      : [
+          "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+          "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+          "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+        ];
+
+  const skyColor = mode === "day" ? "#cfe4ff" : "#0a0f1a";
+  const horizonColor = mode === "day" ? "#eaf2ff" : "#1a2540";
+  const fogColor = mode === "day" ? "#e8eef7" : "#0a0f1a";
+
+  return {
+    version: 8,
+    glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+    sources: {
+      base: {
+        type: "raster",
+        tiles: baseTiles,
+        tileSize: 256,
+        attribution: "© OpenStreetMap © CARTO",
+      },
+      satellite: {
+        type: "raster",
+        tiles: [
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        ],
+        tileSize: 256,
+        attribution: "© Esri",
+      },
+      terrain: {
+        type: "raster-dem",
+        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+        tileSize: 256,
+        maxzoom: 15,
+        encoding: "terrarium",
+      },
     },
-    terrain: {
-      type: "raster-dem",
-      tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
-      tileSize: 256,
-      maxzoom: 15,
-      encoding: "terrarium",
-    },
-  },
-  layers: [{ id: "carto-dark", type: "raster", source: "carto-dark" }],
-  terrain: { source: "terrain", exaggeration: 1.4 },
-  sky: {
-    "sky-color": "#0a0f1a",
-    "sky-horizon-blend": 0.6,
-    "horizon-color": "#1a2540",
-    "horizon-fog-blend": 0.5,
-    "fog-color": "#0a0f1a",
-    "fog-ground-blend": 0.2,
-  } as unknown as maplibregl.StyleSpecification["sky"],
-};
+    layers: [
+      { id: "satellite", type: "raster", source: "satellite", paint: { "raster-opacity": 0.45 } },
+      {
+        id: "base",
+        type: "raster",
+        source: "base",
+        paint: { "raster-opacity": mode === "day" ? 0.75 : 0.85 },
+      },
+      {
+        id: "hillshade",
+        type: "hillshade",
+        source: "terrain",
+        paint: {
+          "hillshade-shadow-color": mode === "day" ? "#7a8699" : "#000014",
+          "hillshade-highlight-color": mode === "day" ? "#ffffff" : "#3a4a6a",
+          "hillshade-exaggeration": 0.6,
+        },
+      },
+    ],
+    terrain: { source: "terrain", exaggeration: 1.5 },
+    sky: {
+      "sky-color": skyColor,
+      "sky-horizon-blend": 0.6,
+      "horizon-color": horizonColor,
+      "horizon-fog-blend": 0.5,
+      "fog-color": fogColor,
+      "fog-ground-blend": 0.2,
+    } as unknown as maplibregl.StyleSpecification["sky"],
+  };
+}
 
 export default function HighwayMap({
   zones,
