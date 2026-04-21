@@ -120,6 +120,21 @@ export default function HighwayMap({
   const [popupZone, setPopupZone] = useState<Zone | null>(null);
   const [popupDet, setPopupDet] = useState<Detection | null>(null);
   const [highways, setHighways] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [mode, setMode] = useState<"day" | "night">("night");
+
+  // Track day/night theme by observing <html> class
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const update = () => {
+      setMode(document.documentElement.classList.contains("day") ? "day" : "night");
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
+  const mapStyle = buildMapStyle(mode);
 
   // Fly to selected zone
   useEffect(() => {
