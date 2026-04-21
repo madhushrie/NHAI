@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { Activity, Map, Info, Scan, Menu, X, FileBarChart2 } from "lucide-react";
+import { Activity, Map, Info, Scan, Menu, X, FileBarChart2, Radio } from "lucide-react";
 import { useState } from "react";
 
 const links = [
   { to: "/", label: "Analyzer", icon: Scan },
+  { to: "/live", label: "Live Scan", icon: Radio },
   { to: "/dashboard", label: "Dashboard", icon: Activity },
   { to: "/map", label: "Highway Map", icon: Map },
   { to: "/reports", label: "Reports", icon: FileBarChart2 },
