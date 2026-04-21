@@ -21,40 +21,85 @@ function scoreColor(score: number) {
   return "#ff4466";
 }
 
-// Free, key-less raster style (CARTO dark) wrapped as a MapLibre style.
-// We add terrain via the public AWS terrain DEM tiles (key-less).
-const mapStyle: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {
-    "carto-dark": {
-      type: "raster",
-      tiles: [
-        "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-      ],
-      tileSize: 256,
-      attribution: "© OpenStreetMap © CARTO",
+// Build a style dynamically based on day/night mode.
+// Uses key-less tile sources:
+// - ESRI World Imagery (satellite) for realistic terrain feel
+// - CARTO voyager / dark for label-friendly base
+// - AWS Terrarium DEM for real 3D terrain
+function buildMapStyle(mode: "day" | "night"): maplibregl.StyleSpecification {
+  const baseTiles =
+    mode === "day"
+      ? [
+          "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
+          "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
+          "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
+        ]
+      : [
+          "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+          "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+          "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+        ];
+
+  const skyColor = mode === "day" ? "#cfe4ff" : "#0a0f1a";
+  const horizonColor = mode === "day" ? "#eaf2ff" : "#1a2540";
+  const fogColor = mode === "day" ? "#e8eef7" : "#0a0f1a";
+
+  return {
+    version: 8,
+    glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+    sources: {
+      base: {
+        type: "raster",
+        tiles: baseTiles,
+        tileSize: 256,
+        attribution: "© OpenStreetMap © CARTO",
+      },
+      satellite: {
+        type: "raster",
+        tiles: [
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        ],
+        tileSize: 256,
+        attribution: "© Esri",
+      },
+      terrain: {
+        type: "raster-dem",
+        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+        tileSize: 256,
+        maxzoom: 15,
+        encoding: "terrarium",
+      },
     },
-    terrain: {
-      type: "raster-dem",
-      tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
-      tileSize: 256,
-      maxzoom: 15,
-      encoding: "terrarium",
-    },
-  },
-  layers: [{ id: "carto-dark", type: "raster", source: "carto-dark" }],
-  terrain: { source: "terrain", exaggeration: 1.4 },
-  sky: {
-    "sky-color": "#0a0f1a",
-    "sky-horizon-blend": 0.6,
-    "horizon-color": "#1a2540",
-    "horizon-fog-blend": 0.5,
-    "fog-color": "#0a0f1a",
-    "fog-ground-blend": 0.2,
-  } as unknown as maplibregl.StyleSpecification["sky"],
-};
+    layers: [
+      { id: "satellite", type: "raster", source: "satellite", paint: { "raster-opacity": 0.45 } },
+      {
+        id: "base",
+        type: "raster",
+        source: "base",
+        paint: { "raster-opacity": mode === "day" ? 0.75 : 0.85 },
+      },
+      {
+        id: "hillshade",
+        type: "hillshade",
+        source: "terrain",
+        paint: {
+          "hillshade-shadow-color": mode === "day" ? "#7a8699" : "#000014",
+          "hillshade-highlight-color": mode === "day" ? "#ffffff" : "#3a4a6a",
+          "hillshade-exaggeration": 0.6,
+        },
+      },
+    ],
+    terrain: { source: "terrain", exaggeration: 1.5 },
+    sky: {
+      "sky-color": skyColor,
+      "sky-horizon-blend": 0.6,
+      "horizon-color": horizonColor,
+      "horizon-fog-blend": 0.5,
+      "fog-color": fogColor,
+      "fog-ground-blend": 0.2,
+    } as unknown as maplibregl.StyleSpecification["sky"],
+  };
+}
 
 export default function HighwayMap({
   zones,
@@ -75,6 +120,21 @@ export default function HighwayMap({
   const [popupZone, setPopupZone] = useState<Zone | null>(null);
   const [popupDet, setPopupDet] = useState<Detection | null>(null);
   const [highways, setHighways] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [mode, setMode] = useState<"day" | "night">("night");
+
+  // Track day/night theme by observing <html> class
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const update = () => {
+      setMode(document.documentElement.classList.contains("day") ? "day" : "night");
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
+  const mapStyle = buildMapStyle(mode);
 
   // Fly to selected zone
   useEffect(() => {
@@ -162,72 +222,105 @@ out geom;`;
       .filter(Boolean) as GeoJSON.Feature[],
   };
 
+  const isDay = mode === "day";
+  const haloColor = isDay ? "#ffffff" : "#0a0f1a";
+  const labelColor = isDay ? "#0d3a1f" : "#22ee88";
+
   return (
-    <Map
-      ref={mapRef}
-      mapLib={maplibregl as never}
-      initialViewState={{ longitude: 80, latitude: 22.5, zoom: 4.2, pitch: 55, bearing: -15 }}
-      mapStyle={mapStyle}
-      maxPitch={80}
-      attributionControl={false}
-      style={{ width: "100%", height: "100%" }}
-    >
-      <NavigationControl position="top-right" visualizePitch />
+    <div style={{ position: "relative", width: "100%", height: "100%" }}>
+      <Map
+        ref={mapRef}
+        mapLib={maplibregl as never}
+        initialViewState={{ longitude: 80, latitude: 22.5, zoom: 4.2, pitch: 55, bearing: -15 }}
+        mapStyle={mapStyle}
+        maxPitch={80}
+        attributionControl={false}
+        style={{ width: "100%", height: "100%" }}
+      >
+        <NavigationControl position="top-right" visualizePitch />
 
-      {/* Fallback dashed corridors */}
-      <Source id="corridors" type="geojson" data={corridorGeo}>
-        <Layer
-          id="corridors-line"
-          type="line"
-          paint={{
-            "line-color": "#22ee88",
-            "line-width": 1.2,
-            "line-opacity": 0.35,
-            "line-dasharray": [2, 3],
-          }}
-        />
-      </Source>
-
-      {/* Real National Highways from Overpass */}
-      {highways && (
-        <Source id="nh" type="geojson" data={highways}>
+        {/* Fallback dashed corridors */}
+        <Source id="corridors" type="geojson" data={corridorGeo}>
           <Layer
-            id="nh-glow"
+            id="corridors-line"
             type="line"
             paint={{
-              "line-color": "#22d4ff",
-              "line-width": 4,
-              "line-opacity": 0.25,
-              "line-blur": 4,
-            }}
-          />
-          <Layer
-            id="nh-line"
-            type="line"
-            paint={{
-              "line-color": "#22ee88",
-              "line-width": 1.4,
-              "line-opacity": 0.9,
-            }}
-          />
-          <Layer
-            id="nh-labels"
-            type="symbol"
-            minzoom={6}
-            layout={{
-              "symbol-placement": "line",
-              "text-field": ["get", "ref"],
-              "text-size": 10,
-              "text-font": ["Noto Sans Regular"],
-            }}
-            paint={{
-              "text-color": "#22ee88",
-              "text-halo-color": "#0a0f1a",
-              "text-halo-width": 1.2,
+              "line-color": isDay ? "#1a7a3d" : "#22ee88",
+              "line-width": 1.2,
+              "line-opacity": 0.35,
+              "line-dasharray": [2, 3],
             }}
           />
         </Source>
-      )}
+
+        {/* Real National Highways — navigation-style casing + fill + center dash */}
+        {highways && (
+          <Source id="nh" type="geojson" data={highways}>
+            {/* Outer glow */}
+            <Layer
+              id="nh-glow"
+              type="line"
+              layout={{ "line-cap": "round", "line-join": "round" }}
+              paint={{
+                "line-color": isDay ? "#2563eb" : "#22d4ff",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 4, 3, 10, 14, 16, 28],
+                "line-opacity": 0.18,
+                "line-blur": 6,
+              }}
+            />
+            {/* Dark casing (road edge) */}
+            <Layer
+              id="nh-casing"
+              type="line"
+              layout={{ "line-cap": "round", "line-join": "round" }}
+              paint={{
+                "line-color": isDay ? "#0f172a" : "#020617",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2.2, 10, 9, 16, 22],
+                "line-opacity": 0.9,
+              }}
+            />
+            {/* Bright road surface */}
+            <Layer
+              id="nh-surface"
+              type="line"
+              layout={{ "line-cap": "round", "line-join": "round" }}
+              paint={{
+                "line-color": isDay ? "#fde68a" : "#facc15",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 10, 6, 16, 16],
+                "line-opacity": 0.95,
+              }}
+            />
+            {/* Center lane dashes */}
+            <Layer
+              id="nh-center"
+              type="line"
+              minzoom={8}
+              layout={{ "line-cap": "butt", "line-join": "round" }}
+              paint={{
+                "line-color": "#ffffff",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 14, 1.6],
+                "line-dasharray": [2, 3],
+                "line-opacity": 0.85,
+              }}
+            />
+            <Layer
+              id="nh-labels"
+              type="symbol"
+              minzoom={6}
+              layout={{
+                "symbol-placement": "line",
+                "text-field": ["get", "ref"],
+                "text-size": 11,
+                "text-font": ["Noto Sans Regular"],
+              }}
+              paint={{
+                "text-color": labelColor,
+                "text-halo-color": haloColor,
+                "text-halo-width": 1.4,
+              }}
+            />
+          </Source>
+        )}
 
       {zones.map((z) => {
         const color = scoreColor(z.score);
@@ -334,5 +427,30 @@ out geom;`;
         </Popup>
       )}
     </Map>
+
+      {/* Reflectivity status legend */}
+      <div
+        className="absolute bottom-3 left-3 z-10 rounded-lg border border-border bg-background/85 backdrop-blur-md px-3 py-2 shadow-lg"
+        style={{ pointerEvents: "none" }}
+      >
+        <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground mb-1.5">
+          Reflectivity Status
+        </div>
+        <div className="flex items-center gap-3 text-xs text-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: "#22ee88", boxShadow: "0 0 8px #22ee88" }} />
+            Good
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: "#ffaa33", boxShadow: "0 0 8px #ffaa33" }} />
+            Medium
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: "#ff4466", boxShadow: "0 0 8px #ff4466" }} />
+            Poor
+          </span>
+        </div>
+      </div>
+    </div>
   );
 }
