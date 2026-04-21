@@ -222,72 +222,105 @@ out geom;`;
       .filter(Boolean) as GeoJSON.Feature[],
   };
 
+  const isDay = mode === "day";
+  const haloColor = isDay ? "#ffffff" : "#0a0f1a";
+  const labelColor = isDay ? "#0d3a1f" : "#22ee88";
+
   return (
-    <Map
-      ref={mapRef}
-      mapLib={maplibregl as never}
-      initialViewState={{ longitude: 80, latitude: 22.5, zoom: 4.2, pitch: 55, bearing: -15 }}
-      mapStyle={mapStyle}
-      maxPitch={80}
-      attributionControl={false}
-      style={{ width: "100%", height: "100%" }}
-    >
-      <NavigationControl position="top-right" visualizePitch />
+    <div style={{ position: "relative", width: "100%", height: "100%" }}>
+      <Map
+        ref={mapRef}
+        mapLib={maplibregl as never}
+        initialViewState={{ longitude: 80, latitude: 22.5, zoom: 4.2, pitch: 55, bearing: -15 }}
+        mapStyle={mapStyle}
+        maxPitch={80}
+        attributionControl={false}
+        style={{ width: "100%", height: "100%" }}
+      >
+        <NavigationControl position="top-right" visualizePitch />
 
-      {/* Fallback dashed corridors */}
-      <Source id="corridors" type="geojson" data={corridorGeo}>
-        <Layer
-          id="corridors-line"
-          type="line"
-          paint={{
-            "line-color": "#22ee88",
-            "line-width": 1.2,
-            "line-opacity": 0.35,
-            "line-dasharray": [2, 3],
-          }}
-        />
-      </Source>
-
-      {/* Real National Highways from Overpass */}
-      {highways && (
-        <Source id="nh" type="geojson" data={highways}>
+        {/* Fallback dashed corridors */}
+        <Source id="corridors" type="geojson" data={corridorGeo}>
           <Layer
-            id="nh-glow"
+            id="corridors-line"
             type="line"
             paint={{
-              "line-color": "#22d4ff",
-              "line-width": 4,
-              "line-opacity": 0.25,
-              "line-blur": 4,
-            }}
-          />
-          <Layer
-            id="nh-line"
-            type="line"
-            paint={{
-              "line-color": "#22ee88",
-              "line-width": 1.4,
-              "line-opacity": 0.9,
-            }}
-          />
-          <Layer
-            id="nh-labels"
-            type="symbol"
-            minzoom={6}
-            layout={{
-              "symbol-placement": "line",
-              "text-field": ["get", "ref"],
-              "text-size": 10,
-              "text-font": ["Noto Sans Regular"],
-            }}
-            paint={{
-              "text-color": "#22ee88",
-              "text-halo-color": "#0a0f1a",
-              "text-halo-width": 1.2,
+              "line-color": isDay ? "#1a7a3d" : "#22ee88",
+              "line-width": 1.2,
+              "line-opacity": 0.35,
+              "line-dasharray": [2, 3],
             }}
           />
         </Source>
-      )}
+
+        {/* Real National Highways — navigation-style casing + fill + center dash */}
+        {highways && (
+          <Source id="nh" type="geojson" data={highways}>
+            {/* Outer glow */}
+            <Layer
+              id="nh-glow"
+              type="line"
+              layout={{ "line-cap": "round", "line-join": "round" }}
+              paint={{
+                "line-color": isDay ? "#2563eb" : "#22d4ff",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 4, 3, 10, 14, 16, 28],
+                "line-opacity": 0.18,
+                "line-blur": 6,
+              }}
+            />
+            {/* Dark casing (road edge) */}
+            <Layer
+              id="nh-casing"
+              type="line"
+              layout={{ "line-cap": "round", "line-join": "round" }}
+              paint={{
+                "line-color": isDay ? "#0f172a" : "#020617",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2.2, 10, 9, 16, 22],
+                "line-opacity": 0.9,
+              }}
+            />
+            {/* Bright road surface */}
+            <Layer
+              id="nh-surface"
+              type="line"
+              layout={{ "line-cap": "round", "line-join": "round" }}
+              paint={{
+                "line-color": isDay ? "#fde68a" : "#facc15",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 10, 6, 16, 16],
+                "line-opacity": 0.95,
+              }}
+            />
+            {/* Center lane dashes */}
+            <Layer
+              id="nh-center"
+              type="line"
+              minzoom={8}
+              layout={{ "line-cap": "butt", "line-join": "round" }}
+              paint={{
+                "line-color": "#ffffff",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 14, 1.6],
+                "line-dasharray": [2, 3],
+                "line-opacity": 0.85,
+              }}
+            />
+            <Layer
+              id="nh-labels"
+              type="symbol"
+              minzoom={6}
+              layout={{
+                "symbol-placement": "line",
+                "text-field": ["get", "ref"],
+                "text-size": 11,
+                "text-font": ["Noto Sans Regular"],
+              }}
+              paint={{
+                "text-color": labelColor,
+                "text-halo-color": haloColor,
+                "text-halo-width": 1.4,
+              }}
+            />
+          </Source>
+        )}
 
       {zones.map((z) => {
         const color = scoreColor(z.score);
