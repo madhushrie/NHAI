@@ -427,5 +427,30 @@ out geom;`;
         </Popup>
       )}
     </Map>
+
+      {/* Reflectivity status legend */}
+      <div
+        className="absolute bottom-3 left-3 z-10 rounded-lg border border-border bg-background/85 backdrop-blur-md px-3 py-2 shadow-lg"
+        style={{ pointerEvents: "none" }}
+      >
+        <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground mb-1.5">
+          Reflectivity Status
+        </div>
+        <div className="flex items-center gap-3 text-xs text-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: "#22ee88", boxShadow: "0 0 8px #22ee88" }} />
+            Good
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: "#ffaa33", boxShadow: "0 0 8px #ffaa33" }} />
+            Medium
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: "#ff4466", boxShadow: "0 0 8px #ff4466" }} />
+            Poor
+          </span>
+        </div>
+      </div>
+    </div>
   );
 }
